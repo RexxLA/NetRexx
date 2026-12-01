@@ -6,6 +6,7 @@
  *  and distributing this program.
  *
  */
+-- 2026/12/01 avoid hang under load, related issue 132 --MRE
 -- 2026/11/26 fix issue 132, don't resend a record the consumer already took --MRE
 -- 2026/11/23 avoid NullPointerException at exit when severing input/output --MRE
 -- 2023/03/31 givehelp() was giveHelp.  Jeff Hennick
@@ -1022,6 +1023,7 @@ method readto() returns Object signals StageError, ThreadQ
       do protect this                    -- deadlock prevention
          flag = flag+INCREMENT
          Loop while \inn.holding         -- input pnode free
+            if (flag&AUTO_COMMIT)<>0 then signal NullPointerException  -- uncommitted: commit first (see catch)
             flag = flag|WAIT_READ
             wait(MAX_WAIT)
             flag = flag&CLEAR_READ
@@ -1084,6 +1086,7 @@ method peekto() returns Object signals StageError, ThreadQ
    do
       do protect this              -- deadlock prevention
          Loop while \inn.holding
+            if (flag&AUTO_COMMIT)<>0 then signal NullPointerException  -- uncommitted: commit first (see catch)
             flag = flag|WAIT_READ
             wait(MAX_WAIT)
             flag = flag&CLEAR_READ
@@ -1346,8 +1349,8 @@ if severed<>-99 then
 
     _rc = c
 
+    commit(-1)
     do protect this          -- wakeup anyone waiting on us
-      commit(-1)
       notifyAll()
     end
 
