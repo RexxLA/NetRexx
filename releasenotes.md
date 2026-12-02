@@ -13,6 +13,7 @@
 - NetRexxC.sh now exits non-zero when translation fails
 - Windows scripts now report exitcodes
 - time(C) now correctly returns 12am and 12pm after midnight and noon
+- NetRexx-80 Pipeline compiler parsing cannot handle commands containing long options
 - NetRexx-86 fix this/super delegation
 - NetRexx-87 correct dispatch through minor interface or abstract class
 - NetRexx-88 fix ADDRESS WITH STEM parsing
@@ -31,6 +32,7 @@
 - NetRexx-103 better UTF-8 support with updated RexxStream
 - NetRexx-104 avoid starting a constructor with GO
 - NetRexx-106 literal decimal looses precision when interpreting
+- NetRexx-107 Pipelines xrange stage, hyphen and period range forms read their ends as decimal numbers
 - NetRexx-108 Pipelines dateconvert stage, correct USA and FULLDATE output formats
 - NetRexx-109 interpreted, a cast to the wrong class is not checked, next method fails with internal error
 - NetRexx-110 nrws fails to recognise EOF 
@@ -42,14 +44,24 @@
 - NetRexx-116 a loop generates an exception when a variable named 'to' or 'by' exists
 - NetRexx-117 interpreted, accessing a forward referenced superclass from a constructor generates an internal error
 - NetRexx-118 interpreted, a StackOverflowError exception is not catched
-- NetRexx-119 asknoecho throws exception when console was unavailable, new option -askstdin allows fallback tp stdin
+- NetRexx-119 asknoecho throws exception when console was unavailable, new option -askstdin allows fallback to stdin
 - NetRexx-120 negative decimal literal is incorrectly parsed when options binary
 - NetRexx-121 more robust error checking during ant's diagnostic tests
 - NetRexx-122 a stage option in parentheses breaks the pipeline
+- NetRexx-123 stage regex without options prefixes every record with ':'
+- NetRexx-124 a pipeline that starts with pipe (name), as a .njp file does, no longer runs
+- NetRexx-125 nrws: a line continued with - at the prompt loses everything before the last line
+- NetRexx-126 fix """ starting text literal only at end of a line and pipc support {} followed by text
 - NetRexx-127 changeregex writes 0 when the replacement is empty or only blanks
+- NetRexx-128 a program with a pipe in a method takes 30 seconds to end after its last statement
 - NetRexx-129 interpreted, an indexed string cast to java.util.Map fails with internal error iarge
 - NetRexx-130 RexxStream is now thread-safe
+- NetRexx-131 stage dateconvert REXX_DATE_W output format is not implemented
+- NetRexx-132 after fanout, a record is sometimes written twice on the other route when take ends
  
+## Pipelines
+- new --- option to disregard -- comment statements in stage arguments
+- dateconvert supports REXX_DATE_W
 
 ## Examples
 - Added the awfy benchmark suite to examples/benchmarks
@@ -57,7 +69,6 @@
 ## Documentation
 - pull method documented in NetRexx Language Reference
 - Debug Adapter Protocol server documented in Programming Guide
-
 
 
 # NetRexx 5.10-GA [20 Mar 2026]
