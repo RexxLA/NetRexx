@@ -663,8 +663,10 @@ class RexxStream.FileHandle
     return 0
 
   method readUTF8Char() returns Rexx
---trace results
-  -- Method to read the next UTF-8 character from a FileChannel (optimized)
+  -- Method to read the next UTF-8 character from a FileChannel.
+  -- Returns the character, or -1 at EOF. A malformed sequence yields one
+  -- U+FFFD and consumes only the bytes the decoder reports as malformed,
+  -- so the byte after a bad byte is decoded normally (issue #103).
 
   s = ''
   do
@@ -672,12 +674,12 @@ class RexxStream.FileHandle
     decoder.onMalformedInput(java.nio.charset.CodingErrorAction.REPORT)
     decoder.onUnmappableCharacter(java.nio.charset.CodingErrorAction.REPORT)
 
+    startpos = readChannel.position()      -- byte offset of this character
     firstByteBuffer = ByteBuffer.allocate(1)
     bytesToRead = 1
     byteArray = byte[4]  -- max 4 bytes for a UTF-8 char
 
     -- Read first byte
---       (Buffer buf).clear
     (Buffer firstByteBuffer).clear()
     if readChannel.read(firstByteBuffer) < 0 then return -1  -- EOF
 
@@ -689,43 +691,41 @@ class RexxStream.FileHandle
     -- Determine the number of bytes based on first byte
     if bInt < 0x80 then
       bytesToRead = 1
-    else if (bInt >= 0xC0) & (bInt < 0xE0) then
+    else if (bInt >= 0xC2) & (bInt < 0xE0) then
       bytesToRead = 2
     else if (bInt >= 0xE0) & (bInt < 0xF0) then
       bytesToRead = 3
-    else if (bInt >= 0xF0) & (bInt < 0xF8) then
+    else if (bInt >= 0xF0) & (bInt < 0xF5) then
       bytesToRead = 4
-    else do
---      say '::readUTF8Char: No UTF-8'
-      return null
-    end
+    else return String(Character.toChars(65533))                  -- stray continuation byte, C0, C1, F5..FF: one byte consumed
 
-    -- Read remaining bytes if needed
+    -- Read remaining bytes if available; a short read at EOF is a truncated character
+    avail = 1
     if bytesToRead > 1 then do
       tempBuffer = ByteBuffer.wrap(byteArray, 1, bytesToRead - 1)
       bytesRead = readChannel.read(tempBuffer)
-      if bytesRead < (bytesToRead - 1) then do
---        say '::EOF'
-        state = NOTREADY
-        return -1
-       end
+      if bytesRead > 0 then avail = avail + bytesRead
     end
 
-    -- Decode bytes into a single character
-    byteBuffer = ByteBuffer.wrap(byteArray, 0, bytesToRead)
+    -- Decode the bytes into a single character
+    byteBuffer = ByteBuffer.wrap(byteArray, 0, avail)
     charBuffer = java.nio.CharBuffer.allocate(2)   -- room for a surrogate pair
-    decoder.decode(byteBuffer, charBuffer, 0)
+    cr = decoder.decode(byteBuffer, charBuffer, 1)
+    if cr.isError() then do
+      -- consume only the malformed bytes, the rest is read again as new characters
+      bad = cr.length()
+      if bad < 1 then bad = 1
+      readChannel.position(startpos + bad)
+      return String(Character.toChars(65533))
+    end
     (Buffer charBuffer).flip()
 
     s = charBuffer.toString()
   catch IOException
---    say '::readUTF8Char: IOException'
     state = ERROR
     return null
   end
   return s
-
-
 
   -- Read one UTF-8 character
   method readChar(charnum = -1 , length=1) public protect returns Rexx

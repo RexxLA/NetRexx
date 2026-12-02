@@ -15,6 +15,7 @@
 /* Change list (see RxLanguage for master change list)                */
 /* 2025.03.06 Initial                                                 */
 /* 2026.11.19 Comprehensive stream and concurrency diagnostics  --MRE */
+/* 2026.11.28 Invalid and 4-byte UTF-8 input in linein/charin (#103)   */
 /* ------------------------------------------------------------------ */
 package org.netrexx.diag
 
@@ -27,6 +28,7 @@ class DiagStream uses RexxStream
     testSequentialIO()
     testPositionedIO()
     testStreamCommands()
+    testUTF8Input()
     testConcurrentStreams()
     testSharedRandomAccess()
     say 'DiagStream: OK'
@@ -141,6 +143,83 @@ class DiagStream uses RexxStream
 
     stream(f, 'C', 'CLOSE')
     cleanup(f)
+
+  method testUTF8Input() static
+    -- Verify Issue #103: linein/charin must keep characters beyond U+FFFF and
+    -- replace each malformed byte with U+FFFD, without eating the next character
+    f = 'diagstream_utf8.tmp'
+    r = bad()
+
+    -- 4-byte character (emoji) is kept as a surrogate pair: length 8
+    checkLine(f, 'f0 9f 98 80 20 73 6d 69 6c 65 0a', Rexx(String(Character.toChars(128512))) || ' smile', '4-byte emoji')
+
+    -- two- and three-byte characters are unchanged: e-acute, blank, euro sign
+    checkLine(f, 'c3 a9 20 e2 82 ac 0a', Rexx(String(Character.toChars(233))) || ' ' || Rexx(String(Character.toChars(8364))), '2 and 3-byte')
+
+    -- two regional indicators (flag) between braces, JSONTestSuite n_object_emoji.json
+    checkLine(f, '7b f0 9f 87 a8 f0 9f 87 ad 7d', '{' || Rexx(String(Character.toChars(127464))) || Rexx(String(Character.toChars(127469))) || '}', 'flag in braces')
+
+    -- invalid byte FF: replaced, not dropped (JSONTestSuite n_array_invalid_utf8.json)
+    checkLine(f, '5b ff 5d', '[' || r || ']', 'byte FF')
+
+    -- lead byte followed by a non-continuation byte: only the lead byte is bad
+    checkLine(f, '78 c3 28 79 0a', 'x' || r || '(y', 'C3 then 28')
+
+    -- Latin-1 e-acute: three-byte lead followed by q
+    checkLine(f, '70 e9 71 0a', 'p' || r || 'q', 'E9 then 71')
+
+    -- stray continuation byte
+    checkLine(f, '41 80 42 0a', 'A' || r || 'B', 'stray 80')
+
+    -- overlong lead bytes C0 and C1
+    checkLine(f, '41 c0 42 c1 43 0a', 'A' || r || 'B' || r || 'C', 'C0 and C1')
+
+    -- truncated character at end of file: one replacement, no newline
+    checkLine(f, '41 e2 82', 'A' || r, 'truncated at EOF')
+
+    -- truncated four-byte character followed by a valid character
+    checkLine(f, 'f0 9f 98 41 0a', r || 'A', 'truncated 4-byte')
+
+    -- a bad byte must not disturb the next line
+    writeBytes(f, '78 c3 28 79 0a 7a 0a')
+    l1 = linein(f)
+    l2 = linein(f)
+    stream(f, 'C', 'CLOSE')
+    if l1 \== 'x' || r || '(y' then signal DiagX('DiagStream Issue #103: multi-line, line 1 got <'l1'>')
+    if l2 \== 'z'           then signal DiagX('DiagStream Issue #103: multi-line, line 2 got <'l2'> want <z>')
+
+    -- charin sees the same characters
+    writeBytes(f, '78 c3 28 79')
+    c = charin(f, 1, 4)
+    stream(f, 'C', 'CLOSE')
+    if c \== 'x' || r || '(y' then signal DiagX('DiagStream Issue #103: charin got <'c'> want 4 characters')
+
+    cleanup(f)
+
+  /* write the hex bytes to a file, replacing it */
+  method writeBytes(f, hex) static
+    cleanup(f)
+    do
+      os = java.io.FileOutputStream(f.toString())
+      loop i = 1 to hex.words()
+        os.write(int hex.word(i).x2d())
+      end
+      os.close()
+    catch e=IOException
+      signal DiagX('DiagStream: writeBytes failed for 'f': 'e.getMessage())
+    end
+
+  /* write the bytes, read the first line back and compare */
+  method checkLine(f, hex, want, label) static
+    writeBytes(f, hex)
+    got = linein(f)
+    stream(f, 'C', 'CLOSE')
+    cleanup(f)
+    if got \== want then signal DiagX('DiagStream Issue #103: 'label' got length 'got.length()' want length 'want.length()' <'got'>')
+
+  /* the replacement character U+FFFD */
+  method bad() static returns Rexx
+    return Rexx(String(Character.toChars(65533)))
 
   method testConcurrentStreams() static
     -- Verify Issue #130: multiple threads reading separate files concurrently
