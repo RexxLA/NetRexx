@@ -33,6 +33,7 @@
 #  2026.09.24 -- exit with the translator's return code when it fails
 #  2026.09.24 -- quote arguments, so names with spaces survive
 #  2026.12.08 -- find the installation through a symlink to this script
+#  2026.12.08 -- put this installation's jar first on the classpath
 
 # This script's own directory, following any symlink to the script (such as
 # one in /usr/bin), so that ../lib below is the installation's.
@@ -46,9 +47,13 @@ while test -h "$self"; do
   esac
 done
 thisdir=$(dirname "$self")
-if test "$(echo $CLASSPATH | grep 'NetRexx.\.jar')" = ""; then
-  export CLASSPATH="$thisdir/../lib/NetRexxF.jar:.:$CLASSPATH"
-fi  
+# This installation's jar goes first, even when CLASSPATH names another
+# NetRexx jar, so that these scripts run their own version of NetRexx.
+jar="$thisdir/../lib/NetRexxF.jar"
+case "$CLASSPATH" in
+  "$jar":*) ;;
+  *) export CLASSPATH="$jar:.:$CLASSPATH" ;;
+esac
 
 if test $# -eq 0; then
   echo 'Usage:' "$0" '[-run] [other options] filename'
