@@ -32,9 +32,21 @@
 #  2023.03.03 -- set CLASSPATH relative to bin, if not set
 #  2026.09.24 -- exit with the translator's return code when it fails
 #  2026.09.24 -- quote arguments, so names with spaces survive
+#  2026.12.08 -- find the installation through a symlink to this script
 
+# This script's own directory, following any symlink to the script (such as
+# one in /usr/bin), so that ../lib below is the installation's.
+self=$0
+while test -h "$self"; do
+  link=$(ls -l "$self")
+  link=${link#*' -> '}
+  case $link in
+    /*) self=$link ;;
+    *) self=$(dirname "$self")/$link ;;
+  esac
+done
+thisdir=$(dirname "$self")
 if test "$(echo $CLASSPATH | grep 'NetRexx.\.jar')" = ""; then
-  thisdir=$(dirname "$0")
   export CLASSPATH="$thisdir/../lib/NetRexxF.jar:.:$CLASSPATH"
 fi  
 
