@@ -57,6 +57,7 @@
 /* 2026.10.29 don't assign interface constants that the proxy         */
 /*                             already initialized, issue #114  --MRE */
 /* 2026.11.05 catch raw exception in runfree, issue #118        --MRE */
+/* 2026.12.10 correct inner iterate to name, issue #136         --MRE */
 /* ------------------------------------------------------------------ */
 -- Most of this is language-independent.  See RUNFREE for the NetRexx-
 -- specific code; this could be moved out.
@@ -1407,9 +1408,16 @@ end interactive
       -- if we're an INTERATE and we're at the right level, cancel the
       -- action and end body instead of end block
       -- we don't unwind any more
-      if (NrBlock topaside)==cursor.curactblock then
-        cursor.curacttype=CUR_NOACT
-      endBody(cursor)    -- always LOOP, so will iterate
+      -- else keep unwinding
+
+      -- iterate naming an outer loop now unwinds inner loops
+      -- (endblock) and loops back only at the named one      --MRE issue #136
+        if (NrBlock topaside)==cursor.curactblock then do
+          cursor.curacttype=CUR_NOACT     -- reached the target: stop unwinding
+          endBody(cursor)                 -- always LOOP, so will iterate
+        end
+        else
+          endblock(cursor)                -- not the target: leave it (FINALLY runs), keep unwinding
       end
     when cursor.curacttype=CUR_RETURN then do
       -- if we're a RETURN, end the block and continue unwinding
