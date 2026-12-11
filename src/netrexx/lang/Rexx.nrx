@@ -84,6 +84,9 @@
 /* 2013.01.20 Add StructuredList support. (Kermit Kiser)   issue # 110   */
 /* 2013-05-10 Move Map interface to separate subclass per issue 96. (Kermit Kiser) -- add auto conversion Rexx=>Map for collections support	--		kk		-- */
 /* 2018-03-22 add soundex algorithm to Rexx strings                   */
+/* 2026-12-11 getnode, putIfAbsent/replace instead of put:            */
+/*            a reader's placeholder must never overwrite a           */
+/*            concurrent writer's node, issue #138              --MRE */
 /* ------------------------------------------------------------------ */
 package netrexx.lang
 options binary nodecimal strictargs strictcase noformat
@@ -447,30 +450,37 @@ class Rexx implements RexxOperators, Serializable, Comparable, Iterable, Structu
   /* The Hashtable class protects the collection, but we have to
      protect the coll property if we change (initialize) it. */
   method getnode(key=Rexx) returns RexxNode
-    if coll=null then do protect this
-      if coll=null then                           -- still virgin
-        coll=Hashtable(37, 0.67)                  -- make a hashtable
+     c=Hashtable coll
+     if c=null then do protect this                  -- still virgin
+       if coll=null then coll=Hashtable(37, 0.67)    -- clone with no collection
+       c=coll
+     end
+     loop forever
+        node=RexxNode c.get(key)                    -- look it up
+        if node\=null then                          -- found
+          if node.leaf\=null then return node       -- live node, not dropped
+        /* unknown node .. create an initialized proxy for it and return it */
+        /* Note: must clone with *no* collection for the initial value. */
+        -- The clone operation is fast
+        fresh=RexxNode(Rexx(this))                  -- clone with no collection
+        if node=null then do
+          /* Note: must add to collection, in case about to be set */
+          old=RexxNode c.putIfAbsent(key, fresh)
+          if old=null then return fresh             -- we won
+          end                                       -- lost the race: retry, re-read
+        else if c.replace(key, node, fresh) then return fresh   -- replace a dropped node
       end
-    node=RexxNode coll.get(key)                   -- look it up
-    if node\=null then                            -- found
-     if node.leaf\=null then return node          -- .. and not dropped
-    /* unknown node .. create an initialized proxy for it and return it */
-    /* Note: must clone with *no* collection for the initial value. */
-    -- The clone operation is fast
-    node=RexxNode(Rexx(this))                     -- make node
-    /* Note: must add to collection, in case about to be set */
-    coll.put(key, node)                           -- save
-    return node
 
   /** Test if a node exists in the collection.
             Returns 1 if it does, or 0 otherwise.  */
   method testnode(key=Rexx) returns boolean
-    if coll=null then return 0                    -- no nodes
-    node=RexxNode coll.get(key)                   -- look it up
-    if node=null                then return 0     -- no node
-    if node.leaf=null           then return 0     -- dropped
-    if Object node.leaf-                          -- if the same as initial
-     ==Object node.initleaf then return 0         -- .. means never set
+    c=Hashtable coll                              -- read the field once
+    if c=null then return 0                       -- no nodes
+    node=RexxNode c.get(key)                      -- look it up
+    if node=null then return 0                    -- no node
+    lf=node.leaf                                  -- read the leaf once
+    if lf=null then return 0                      -- dropped
+    if Object lf==Object node.initleaf then return 0  -- never set
     return 1                                      -- it's real
 
   /** Return an enumeration of keys for a Rexx collection.  */
@@ -478,11 +488,12 @@ class Rexx implements RexxOperators, Serializable, Comparable, Iterable, Structu
      protect the coll property if we change (initialize) it. */
   -- This is used for LOOP OVER
   method keys protect returns Enumeration
-    if coll=null then do protect this
-      if coll=null then                           -- still virgin
-        coll=Hashtable(37, 0.67)                  -- make a hashtable
-      end
-    return coll.keys()
+     c=Hashtable coll
+     if c=null then do protect this                 -- still virgin
+       if coll=null then coll=Hashtable(37, 0.67)   -- make a hashtable
+       c=coll
+     end
+     return c.keys()
 
   /* ----- Base environment methods ----- */
   /** Intlength returns the length of the value as an int  */
