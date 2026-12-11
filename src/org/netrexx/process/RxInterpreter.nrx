@@ -58,6 +58,8 @@
 /*                             already initialized, issue #114  --MRE */
 /* 2026.11.05 catch raw exception in runfree, issue #118        --MRE */
 /* 2026.12.10 correct inner iterate to name, issue #136         --MRE */
+/* 2026.12.11 defaulted constructor variant delegates via precall,    */
+/*                       never runs the body itself, issue #137 --MRE */
 /* ------------------------------------------------------------------ */
 -- Most of this is language-independent.  See RUNFREE for the NetRexx-
 -- specific code; this could be moved out.
@@ -797,6 +799,11 @@ class RxInterpreter uses NrLevel, RxCursor, RxVariable
     say '# -> invoke' methstr':' localmeth.methodname (obj=null) localmeth.methodprotected
     end
 
+    -- MRE issue #137: constructor field with fewer args than its method is the implied
+    -- defaulted variant; the full constructor runs via this(...), so skip the body
+    if constructor & \precall & field.fieldargtypes.length<localmeth.methodargvars.length then
+      return null
+
   -- handle special conditions for constructors, including instance initialize
   if constructor then do
     -- if we're starting the body of a constructor (i.e., not the precall)
@@ -916,6 +923,19 @@ class RxInterpreter uses NrLevel, RxCursor, RxVariable
                                   tracetag, RexxTrace.METHODS, var.varname)
       end tracearg
     end i
+
+  -- MRE issue #137: precall of the defaulted variant returns the arguments for this(...)
+  if constructor & precall & field.fieldargtypes.length<argvars.length then do
+    depadd=0
+    if field.fieldinfo.isdependent then depadd=1
+    delegargs=Object[argvars.length+depadd]
+    if depadd=1 then delegargs[0]=obj              -- hidden parent object
+    loop i=0 for argvars.length
+      v=cursor.curprogram.pooler.refindvar(cursor, argvars[i].varname)
+      delegargs[i+depadd]=v.varvalue               -- defaults already filled in
+    end i
+    return delegargs
+  end
 
   retobject=Object null                 -- default if run off the end
 
