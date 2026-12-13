@@ -24,6 +24,8 @@
 /* 2026.09.28 detect trailing dot after stem, issue #88         --MRE */
 /* 2026.10.08 BadArgumentException added                       -- MRE */
 /* 2026.10.27 qualname to avoid collision, issue #111           --MRE */
+/* 2026.12.13 incorrect ADDRESS WITH scan generates                   */
+/*                             NullPointerException, issue #140 --MRE */
 /* ------------------------------------------------------------------ */
 package org.netrexx.process
 options binary decimal strictcase strictargs
@@ -199,7 +201,7 @@ class NrAddress implements RxClauseParser uses RxCode, RxExpr
           signal RxQuit(rxt, tokens[5], 'address.with.expected')
         end
 
--- 'ADDRESS addressee WITH ..'        
+-- 'ADDRESS addressee WITH ..'
         scanWITH(6)                           -- scan it
         
         addr['with'] = with                   -- store it on addr
@@ -241,6 +243,13 @@ class NrAddress implements RxClauseParser uses RxCode, RxExpr
           nexttoken = endtoken+1
           tok = tokens[nexttoken]
           t = Rexx tok.value
+
+          if t == null then do                         -- avoid issue #140 --MRE
+            signal RxQuit(rxt, tokens[nexttoken], 'address.with.expected')
+          end
+          if tokens[nexttoken+1] == null then do       -- avoid issue #140 --MRE
+            signal RxQuit(rxt, tokens[nexttoken], 'address.with.expected')
+          end
 
           if t \= 'WITH' | tokens[nexttoken+1].type == RxToken.END then do
             signal RxQuit(rxt, tokens[nexttoken], 'address.with.expected')
