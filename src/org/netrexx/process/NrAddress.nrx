@@ -26,6 +26,7 @@
 /* 2026.10.27 qualname to avoid collision, issue #111           --MRE */
 /* 2026.12.13 incorrect ADDRESS WITH scan generates                   */
 /*                             NullPointerException, issue #140 --MRE */
+/* 2026.12.13 RxError instead of RxQuit on failed scanning      --MRE */
 /* ------------------------------------------------------------------ */
 package org.netrexx.process
 options binary decimal strictcase strictargs
@@ -116,7 +117,7 @@ class NrAddress implements RxClauseParser uses RxCode, RxExpr
       addressing = 1
     end
     else do
-      if pass<2 then signal RxQuit(rxt, tokens[0], 'address.no.method', 'NrAddress', pass)
+      if pass<2 then signal RxError(rxt, tokens[0], 'address.no.method', 'NrAddress', pass)
     end  
   end  
 
@@ -127,7 +128,7 @@ class NrAddress implements RxClauseParser uses RxCode, RxExpr
 
 -- 'ADDRESS'
     if tokens[1].type=RxToken.END then do
-      signal RxQuit(rxt, tokens[0], 'keyword.or.literal.expected')
+      signal RxError(rxt, tokens[0], 'keyword.or.literal.expected')
     end
 
 -- starts with 'ADDRESS addressee'
@@ -166,7 +167,7 @@ class NrAddress implements RxClauseParser uses RxCode, RxExpr
       end  
     end
     else do                                        -- we expect a symbol or literal
-      signal RxQuit(rxt, tokens[0], 'keyword.or.literal.expected')
+      signal RxError(rxt, tokens[0], 'keyword.or.literal.expected')
     end
 
     if tokens[endtoken].type==RxToken.END then do
@@ -183,13 +184,13 @@ class NrAddress implements RxClauseParser uses RxCode, RxExpr
         tclass.curaddress = addr
       end
       else do
-        signal RxQuit(rxt, tokens[0], 'address.no.method', 'NrAddress', pass)
+        signal RxError(rxt, tokens[0], 'address.no.method', 'NrAddress', pass)
       end
     end
     else do
 -- 'ADDRESS addressee 'do something''
 
-      if pass<2 then signal RxQuit(rxt, tokens[0], 'address.no.method', 'NrAddress', pass)
+      if pass<2 then signal RxError(rxt, tokens[0], 'address.no.method', 'NrAddress', pass)
 
       if rxt.program.flag.diag then say '# NrAddress: DIRECT ADDRESS'
 
@@ -198,7 +199,7 @@ class NrAddress implements RxClauseParser uses RxCode, RxExpr
       t = t.upper()
       if t = 'WITH' then do
         if tokens[5].type == RxToken.END then do 
-          signal RxQuit(rxt, tokens[5], 'address.with.expected')
+          signal RxError(rxt, tokens[5], 'address.with.expected')
         end
 
 -- 'ADDRESS addressee WITH ..'
@@ -217,7 +218,7 @@ class NrAddress implements RxClauseParser uses RxCode, RxExpr
           tclass.curaddress = addr
         end
         else do
-          signal RxQuit(rxt, tokens[0], 'address.no.method', 'NrAddress', pass)
+          signal RxError(rxt, tokens[0], 'address.no.method', 'NrAddress', pass)
         end
 
         with = ''                             -- nullify
@@ -245,14 +246,14 @@ class NrAddress implements RxClauseParser uses RxCode, RxExpr
           t = Rexx tok.value
 
           if t == null then do                         -- avoid issue #140 --MRE
-            signal RxQuit(rxt, tokens[nexttoken], 'address.with.expected')
+            signal RxError(rxt, tokens[nexttoken], 'address.with.expected')
           end
           if tokens[nexttoken+1] == null then do       -- avoid issue #140 --MRE
-            signal RxQuit(rxt, tokens[nexttoken], 'address.with.expected')
+            signal RxError(rxt, tokens[nexttoken], 'address.with.expected')
           end
 
           if t \= 'WITH' | tokens[nexttoken+1].type == RxToken.END then do
-            signal RxQuit(rxt, tokens[nexttoken], 'address.with.expected')
+            signal RxError(rxt, tokens[nexttoken], 'address.with.expected')
           end
           scanWITH(nexttoken+2)
         end  
@@ -263,7 +264,7 @@ class NrAddress implements RxClauseParser uses RxCode, RxExpr
 -- this is a clause not starting with ADDRESS, we do 'indirectly' address addressee  
 -- basically, anything not parsed by the parser will come here
 
-    if pass<2 then signal RxQuit(rxt, tokens[0], 'address.no.method', 'NrAddress', pass)
+    if pass<2 then signal RxError(rxt, tokens[0], 'address.no.method', 'NrAddress', pass)
 
     tclass=parser.cursor.curclass
     tmethod=parser.cursor.curmethod
@@ -283,13 +284,13 @@ class NrAddress implements RxClauseParser uses RxCode, RxExpr
     else if tclass \== null then do
       addr = tclass.curaddress
       if addr==null then do
-        signal RxQuit(rxt, tokens[0], 'address.unknown', 'ADDRESS not set', pass)
+        signal RxError(rxt, tokens[0], 'address.unknown', 'ADDRESS not set', pass)
       end
       else 
         if rxt.program.flag.diag then say '# NrAddress: INDIRECT ADDRESS 'addr' from class 'tclass.classname  
     end
     else do
-      signal RxQuit(rxt, tokens[0], 'address.unknown', 'ADDRESS not set', pass)
+      signal RxError(rxt, tokens[0], 'address.unknown', 'ADDRESS not set', pass)
     end  
 
     code=rxt.eparser.parseexpr(parser.cursor,0, 0, null, null)
@@ -306,13 +307,13 @@ method scanWITH(nexttoken)
 
   append=Rexx null
 
-  if t = null then signal RxQuit(rxt, tok, 'bad.expression.syntax')
+  if t = null then signal RxError(rxt, tok, 'bad.expression.syntax')
 
   if t = 'INPUT' & tokens[nexttoken+1].type \= RxToken.END then do
     next = 2
   end
   else if t = 'OUTPUT' & tokens[nexttoken+1].type \= RxToken.END then do
-    if tokens[nexttoken+2].value = null then signal RxQuit(rxt, tokens[nexttoken+2], 'bad.expression.syntax')
+    if tokens[nexttoken+2].value = null then signal RxError(rxt, tokens[nexttoken+2], 'bad.expression.syntax')
     if Rexx tokens[nexttoken+2].value = 'REPLACE' & tokens[nexttoken+3].type \= RxToken.END then do
       next = 4
     end
@@ -324,7 +325,7 @@ method scanWITH(nexttoken)
       next = 2
   end   
   else if t = 'ERROR' & tokens[nexttoken+1].type \= RxToken.END then do
-    if tokens[nexttoken+2].value = null then signal RxQuit(rxt, tokens[nexttoken+2], 'bad.expression.syntax')
+    if tokens[nexttoken+2].value = null then signal RxError(rxt, tokens[nexttoken+2], 'bad.expression.syntax')
     if Rexx tokens[nexttoken+2].value = 'REPLACE' & tokens[nexttoken+3].type \= RxToken.END then do
       next = 4
     end
@@ -337,10 +338,10 @@ method scanWITH(nexttoken)
   end  
   else do
     if tokens[nexttoken+1].type == RxToken.END then do
-      signal RxQuit(rxt, tokens[nexttoken+1], 'address.with.what.expected')
+      signal RxError(rxt, tokens[nexttoken+1], 'address.with.what.expected')
     end
     else do
-      signal RxQuit(rxt, tokens[nexttoken], 'address.with.expected')
+      signal RxError(rxt, tokens[nexttoken], 'address.with.expected')
     end
   end
 
@@ -356,11 +357,11 @@ method scanWithWhat(nexttoken, with_, append)
   tok = tokens[nexttoken]
   t = Rexx tok.value
 
-  if t = null then signal RxQuit(rxt, tok, 'bad.expression.syntax')
+  if t = null then signal RxError(rxt, tok, 'bad.expression.syntax')
 
   if t = 'STEM' then do
     if tokens[nexttoken+1].type == RxToken.END then 
-      signal RxQuit(rxt, tokens[nexttoken+1], 'address.with.stem.expected')
+      signal RxError(rxt, tokens[nexttoken+1], 'address.with.stem.expected')
     else do
       nexttoken = nexttoken+2
 
@@ -369,20 +370,20 @@ method scanWithWhat(nexttoken, with_, append)
     
       tok = tokens[nexttoken]
 
-      if tokens[nexttoken].value = null then signal RxQuit(rxt, tokens[nexttoken], 'bad.expression.syntax')
+      if tokens[nexttoken].value = null then signal RxError(rxt, tokens[nexttoken], 'bad.expression.syntax')
 
       rxvar=rxt.program.pooler.findvar(parser.cursor, tok.value, tok, 1, 0, 0)
       if rxvar == null then do
-         signal RxQuit(rxt, tokens[nexttoken], 'variable.name.expected')
+         signal RxError(rxt, tokens[nexttoken], 'variable.name.expected')
       end
       if rxvar.vartype \= RxType.REXX_TYPE then do 
-        signal RxQuit(rxt, tokens[nexttoken], 'address.not.a.stem')  
+        signal RxError(rxt, tokens[nexttoken], 'address.not.a.stem')
       end
       if tokens[nexttoken+1].type \= RxToken.END & tokens[nexttoken+1].type \= RxToken.SP then do
-        signal RxQuit(rxt, tokens[nexttoken+1], 'bad.expression.syntax')
+        signal RxError(rxt, tokens[nexttoken+1], 'bad.expression.syntax')
       end
       if with[with_].exists('stream') then do
-        signal RxQuit(rxt, tokens[nexttoken-2], 'address.with.duplicate', with_, 'STREAM' )  
+        signal RxError(rxt, tokens[nexttoken-2], 'address.with.duplicate', with_, 'STREAM' )
       end
 
       with[with_, 'stem'] = rxvar.varname
@@ -391,18 +392,18 @@ method scanWithWhat(nexttoken, with_, append)
   end
   else if t = 'STREAM' then do
     if tokens[nexttoken+1].type == RxToken.END then 
-      signal RxQuit(rxt, tokens[nexttoken+1], 'address.with.stream.expected')
+      signal RxError(rxt, tokens[nexttoken+1], 'address.with.stream.expected')
     else do
 
       nexttoken= nexttoken+2
 
-      if tokens[nexttoken].value = null then signal RxQuit(rxt, tok, 'bad.expression.syntax')
+      if tokens[nexttoken].value = null then signal RxError(rxt, tok, 'bad.expression.syntax')
 
       endwords = 'INPUT OUTPUT ERROR'
       strcode=rxt.eparser.parseexpr(parser.cursor, 0, nexttoken, null, endwords)
 
       if with[with_].exists('stem') then do
-        signal RxQuit(rxt, tokens[nexttoken-2], 'address.with.duplicate', with_, 'STEM' )  
+        signal RxError(rxt, tokens[nexttoken-2], 'address.with.duplicate', with_, 'STEM' )
       end
     
       with[with_, 'stream'] = String strcode.value.toString()
@@ -410,7 +411,7 @@ method scanWithWhat(nexttoken, with_, append)
     end
   end   
   else do
-    signal RxQuit(rxt, tokens[nexttoken], 'address.with.what.expected')
+    signal RxError(rxt, tokens[nexttoken], 'address.with.what.expected')
   end
 
   
@@ -578,17 +579,17 @@ method scanWithWhat(nexttoken, with_, append)
     do     
       netrexx.lang.RexxAddress.execAddress(String addressee, String rxt.interpreter.stringvalue(icode), i, o, oappend, e, eappend, srcinfo)
     catch iox=IOException         -- this also catches FileNotFound
---      signal RxQuit(rxt, null, 'address.exception', 'IOException', iox.getMessage() )
+--      signal RxError(rxt, null, 'address.exception', 'IOException', iox.getMessage() )
       say '     +++ Error: IOException '''iox.getMessage()''' occurred during ADDRESS invocation'
 --      System.exit(9)
 --      signal IOException(iox)  
     catch InterruptedException
---      signal RxQuit(rxt, null, 'address.exception', 'InterruptedException', '' )
+--      signal RxError(rxt, null, 'address.exception', 'InterruptedException', '' )
       say '     +++ Error: InterruptedException occurred during ADDRESS invocation'
 --      System.exit(9)
 --      signal InterruptedException()
     catch bae=BadArgumentException
---      signal RxQuit(rxt, null, 'address.exception', 'InterruptedException', '' )
+--      signal RxError(rxt, null, 'address.exception', 'InterruptedException', '' )
       say '     +++ Error: BadArgumentException '''bae.getMessage()''''
     end
   end
