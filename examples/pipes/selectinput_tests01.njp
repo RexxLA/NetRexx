@@ -1,0 +1,82 @@
+/* selectinput_tests01: a stage that takes its two inputs in turn, issue 139
+
+   The stage pauses after each record, so an input with no more records is
+   severed before the stage selects the other one.  In 1 the primary ends
+   first, with a record left on the secondary; in 2 the secondary does, with
+   records left on the primary.
+*/
+
+/*
+  26/12/13 Maksim Abuajamieh
+*/
+
+import org.netrexx.njpipes.pipes.
+
+class selectinput_tests01 extends Object
+
+properties static
+   badrc = int 0                -- from a stage that did not end at eof
+
+method main(a=String[]) static
+
+   pipe (selectinput_turnspipe end ? )
+ o: faninany |
+    sort |
+    specs 2-* 1 |
+    console ?
+
+   literal a;b;c |
+   split ; |
+   t1: selectinput_turns |
+   c1: compare any ~2# 1 primary ends first ~ equal ~*OK*~ notequal ~**FAIL**  at rec \\c col \\b.~ less /Less:\nActual:\n\\p\nExpected:\n\\s\n/ more /More:\nActual:\n\\p\nExpected:\n\\s\n/ |
+   o: ?
+   literal 1;2;3 |
+   split ; |
+   t1: ?
+   literal a;1;b;2;c;3 |
+   split ; |
+   c1: ?
+
+   literal a;b;c;d |
+   split ; |
+   t2: selectinput_turns |
+   c2: compare any ~2# 2 secondary ends first ~ equal ~*OK*~ notequal ~**FAIL**  at rec \\c col \\b.~ less /Less:\nActual:\n\\p\nExpected:\n\\s\n/ more /More:\nActual:\n\\p\nExpected:\n\\s\n/ |
+   o: ?
+   literal 1;2 |
+   split ; |
+   t2: ?
+   literal a;1;b;2;c |
+   split ; |
+   c2:
+
+exit badrc
+
+-- write a record from each input in turn, until one has no more
+
+class selectinput_turns extends stage
+
+method run() public
+
+   do
+      loop forever
+         loop i = 0 to 1
+            selectInput(i)
+            output(peekto())
+            readto()
+            Thread.sleep(100)
+         end
+      end
+
+   catch StageError
+      rc = rc()
+   catch InterruptedException
+      rc = 99
+   end
+
+   rc = rc*(rc<>12)
+   if rc<>0 then do
+      say 'selectinput_turns **FAIL** RC='rc
+      selectinput_tests01.badrc = rc
+   end
+
+exit(rc)

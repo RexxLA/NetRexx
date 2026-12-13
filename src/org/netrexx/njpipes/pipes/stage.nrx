@@ -6,6 +6,7 @@
  *  and distributing this program.
  *
  */
+-- 2026/12/13 selectInput: switch even if the old input has ended, issue 139. Maksim Abuajamieh
 -- 2026/12/01 avoid hang under load, related issue 132 --MRE
 -- 2026/11/26 fix issue 132, don't resend a record the consumer already took --MRE
 -- 2026/11/23 avoid NullPointerException at exit when severing input/output --MRE
@@ -681,14 +682,10 @@ class stage public extends utils uses utils, ThreadPool implements _stage, Runna
               inn = null
           end
         else do
-          if inn=null then
-            inn = findin(sin)          -- position the stream
-        if inn.sout<>stream then do   -- ensure inn is not null too
-          inn = findin(stream)
+          inn = findin(stream)            -- the old stream may have been severed
           sin = inn.sout                  -- generage exception if inn is null
           if inn.ins=null then            -- has suppling stage severed?
             signal NullPointerException  -- severed
-        end
         if (flag&LEAVE_NULL)<>0 then
           inn = null
         end
@@ -702,10 +699,7 @@ class stage public extends utils uses utils, ThreadPool implements _stage, Runna
 	end
     catch NullPointerException
       if going then do
-        if (flag&SEVER)=0 then
-          r = 0
-        else
-          r = 4
+        r = 0                             -- the same with or without a pending sever
       flag = flag&CLEAR_SEVER
       select
         when sin=stream then do
