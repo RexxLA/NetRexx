@@ -58,6 +58,13 @@
 - NetRexx-130 RexxStream is now thread-safe
 - NetRexx-131 stage dateconvert REXX_DATE_W output format is not implemented
 - NetRexx-132 after fanout, a record is sometimes written twice on the other route when take ends
+- NetRexx-134 the RexxRexx function b2d() fails with a StackOverflowError caused by a recursive call to itself
+- NetRExx-135 POSIX bin scripts fail through a symlink, can run another NetRexx from CLASSPATH or PATH, and nr hides exceptions
+- NetRexx-136 interpreted, iterate naming an outer loop iterates the inner loop instead
+- NetRexx-137 interpreted, a constructor called without an argument that has a default fails
+- NetRexx-138 an indexed string loses writes when another thread reads the same new keys
+- NetRexx-139 Pipelines: under load, selectInput on an input that still has a record raises StageError 4, and the record is lost
+- NetRexx-140 an incorrect ADDRESS WITH instruction generates a NullPointerException
  
 ## Pipelines
 - new --- option to disregard -- comment statements in stage arguments
